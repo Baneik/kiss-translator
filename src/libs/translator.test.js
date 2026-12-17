@@ -2990,6 +2990,111 @@ describe("Translator rule styles", () => {
       }
     });
 
+    test.each(["false", "true"])(
+      "anchors once when a rescan removes multiple translations (transOnly: %s)",
+      async (transOnly) => {
+        createTranslator({ transOnly, wrapOriginal: "true" });
+        await flushAsync();
+        await runFrame();
+        await runFrame();
+        const paragraphs = [...document.querySelectorAll("#root p")];
+        const wrapper = `.${Translator.KISS_CLASS.warpper}`;
+        const stable = paragraphs[10].querySelector(wrapper);
+        document.elementFromPoint.mockClear();
+        window.scrollBy.mockClear();
+        apiTranslate.mockClear();
+
+        const changed = paragraphs.slice(0, 10);
+        changed.forEach((p) => p.append(" Updated source."));
+        await flushMutations();
+
+        expect(document.elementFromPoint).toHaveBeenCalledTimes(1);
+        expect(window.scrollBy).toHaveBeenCalledTimes(1);
+        expect(window.scrollBy).toHaveBeenCalledWith(0, -100);
+        expect(document.querySelectorAll(wrapper)).toHaveLength(20);
+        expect(changed.map((p) => p.textContent)).toEqual(
+          changed.map((_, i) => `Original paragraph ${i} Updated source.`)
+        );
+
+        await runFrame();
+        await runFrame();
+        expect(apiTranslate).toHaveBeenCalledTimes(10);
+        expect(document.querySelectorAll(wrapper)).toHaveLength(30);
+        expect(paragraphs[10].querySelector(wrapper)).toBe(stable);
+        expect(
+          document.getElementById("anchor").getBoundingClientRect().top
+        ).toBe(100);
+      }
+    );
+
+    test("removes each wrapper once when a moved subtree and its child both change", async () => {
+      document.getElementById("root").innerHTML =
+        "<section><article><p>Moving paragraph.</p></article></section>" +
+        '<section id="to"><p>Stable paragraph.</p></section>';
+      createTranslator();
+      await flushAsync();
+      await runFrame();
+      await runFrame();
+      const card = document.querySelector("article");
+      const destination = document.getElementById("to");
+      const wrapper = `.${Translator.KISS_CLASS.warpper}`;
+      const stable = destination.querySelector(wrapper);
+      const remove = jest.spyOn(card.querySelector(wrapper), "remove");
+      apiTranslate.mockClear();
+
+      destination.append(card);
+      card.querySelector("p").firstChild.data = "Changed paragraph.";
+      await flushMutations();
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(destination.querySelector(wrapper)).toBe(stable);
+      await runFrame();
+      await runFrame();
+      expect(apiTranslate).toHaveBeenCalledTimes(1);
+      expect(apiTranslate.mock.calls[0][0].text).toBe("Changed paragraph.");
+      expect(card.querySelectorAll(wrapper)).toHaveLength(1);
+    });
+
+    test("a second rescan discards both queued and late results from the first", async () => {
+      document.getElementById("root").innerHTML =
+        "<p>First original paragraph</p><p>Second original paragraph</p>";
+      createTranslator();
+      await flushAsync();
+      await runFrame();
+      await runFrame();
+
+      let finishSlow;
+      apiTranslate
+        .mockResolvedValueOnce({ trText: "Queued result", isSame: false })
+        .mockImplementationOnce(
+          () => new Promise((resolve) => (finishSlow = resolve))
+        )
+        .mockResolvedValue({ trText: "Latest result", isSame: false });
+      const paragraphs = [...document.querySelectorAll("#root p")];
+      const edit = async (version) => {
+        document.elementFromPoint.mockClear();
+        paragraphs.forEach((p, i) => {
+          p.firstChild.data = `Paragraph ${i} version ${version}`;
+        });
+        await flushMutations();
+        expect(document.elementFromPoint).toHaveBeenCalledTimes(1);
+        await runFrame();
+      };
+
+      await edit(1);
+      expect(frames.size).toBe(1);
+      await edit(2);
+      finishSlow({ trText: "Late result", isSame: false });
+      await flushAsync();
+      await runFrame();
+      expect(
+        Array.from(
+          document.querySelectorAll(`.${Translator.KISS_CLASS.inner}`),
+          (node) => node.textContent
+        )
+      ).toEqual(["Latest result", "Latest result"]);
+      expect(apiTranslate).toHaveBeenCalledTimes(6);
+    });
+
     test("cancels queued insertion and can immediately enable again", async () => {
       const translator = createTranslator({ transOnly: "true" });
       await flushAsync();
@@ -3762,6 +3867,19 @@ describe("Translator rule styles", () => {
   });
 
   describe("paragraph auxiliary nodes", () => {
+    test("only direct non-whitespace text counts on elements and fragments", () => {
+      const fragment = document.createDocumentFragment();
+      const paragraph = document.createElement("p");
+      paragraph.innerHTML = "  <!-- comment --><em>Nested</em> ";
+      fragment.append(paragraph);
+      expect(Translator.hasTextNode(paragraph)).toBe(false);
+      paragraph.append("Direct");
+      expect(Translator.hasTextNode(paragraph)).toBe(true);
+      expect(Translator.hasTextNode(fragment)).toBe(false);
+      fragment.append("Direct");
+      expect(Translator.hasTextNode(fragment)).toBe(true);
+    });
+
     test("refreshes layout snapshots between preview scans", () => {
       document.body.innerHTML =
         '<main id="root"><div id="target">Outer <span id="nested" style="display:none"><div id="block">Nested block</div></span> after.</div></main>';
@@ -5644,6 +5762,88 @@ describe("Translator rule styles", () => {
     expect(wrapper.textContent).toBe("Translated mixed inline content");
   });
 
+  test("compiles one favorite regex per word list across paragraphs and rescans", () => {
+    document.body.innerHTML = `
+      <main id="root">
+        <p>Native library tools</p>
+        <p>Library for native tools</p>
+      </main>
+    `;
+    const highlights = document.getElementsByClassName(
+      Translator.KISS_CLASS.highlight
+    );
+    const regex = jest.spyOn(global, "RegExp");
+    try {
+      const translator = createTranslator(
+        { transOpen: "false", highlightWords: OPT_HIGHLIGHT_WORDS_BEFORETRANS },
+        { preInit: true },
+        ["native", "NATIVE", "library"]
+      );
+      translator.rescan();
+      expect(highlights).toHaveLength(4);
+      document.dispatchEvent(
+        new CustomEvent(EVENT_FAVORITE_WORD_CHANGE, {
+          detail: { word: "tools", isFavorite: true },
+        })
+      );
+      expect(highlights).toHaveLength(6);
+      translator.rescan({ clearFavoriteHighlights: true });
+      expect(highlights).toHaveLength(6);
+
+      expect(
+        regex.mock.calls
+          .filter(
+            ([pattern, flags]) =>
+              flags === "gi" &&
+              typeof pattern === "string" &&
+              pattern.startsWith("\\b(")
+          )
+          .map(([pattern]) => pattern)
+      ).toEqual([
+        "\\b(native|library)\\b",
+        "\\b(tools)\\b",
+        "\\b(native|library|tools)\\b",
+      ]);
+    } finally {
+      regex.mockRestore();
+    }
+  });
+
+  test("matches literal favorites across nodes after removal and re-adding", () => {
+    document.body.innerHTML = `
+      <main id="root">
+        <p>Node.js and NodeXjs</p>
+        <p>NODE.JS with a+b, aab and mynode.js</p>
+      </main>
+    `;
+    const translator = createTranslator(
+      { transOpen: "false", highlightWords: OPT_HIGHLIGHT_WORDS_BEFORETRANS },
+      { preInit: true },
+      ["node.js", "a+b"]
+    );
+    const highlights = () =>
+      Array.from(
+        document.querySelectorAll(`#root .${Translator.KISS_CLASS.highlight}`),
+        (node) => node.textContent
+      );
+    const update = (word, isFavorite) => {
+      document.dispatchEvent(
+        new CustomEvent(EVENT_FAVORITE_WORD_CHANGE, {
+          detail: { word, isFavorite },
+        })
+      );
+      translator.rescan({ clearFavoriteHighlights: true });
+    };
+
+    expect(highlights()).toEqual(["Node.js", "NODE.JS", "a+b"]);
+    update("NODE.JS", false);
+    expect(highlights()).toEqual(["a+b"]);
+    update("a+b", false);
+    expect(highlights()).toEqual([]);
+    update("node.js", true);
+    expect(highlights()).toEqual(["Node.js", "NODE.JS"]);
+  });
+
   test("keeps pre-translation highlights out of the translation request", async () => {
     const sourceText = "A model evaluation security incident report";
     document.body.innerHTML = '<main id="root"><p id="target"></p></main>';
@@ -5961,6 +6161,117 @@ describe("Translator rule styles", () => {
       expect(apiTranslate.mock.calls[0][0].text).not.toContain("interface");
     }
   );
+
+  describe("favorite highlights on dynamic pages", () => {
+    const highlight = `.${Translator.KISS_CLASS.highlight}`;
+    const changeFavorite = (word, isFavorite) => {
+      document.dispatchEvent(
+        new CustomEvent(EVENT_FAVORITE_WORD_CHANGE, {
+          detail: { word, isFavorite },
+        })
+      );
+    };
+    const rule = {
+      autoScan: "false",
+      selector: "p",
+      transOpen: "false",
+      highlightWords: OPT_HIGHLIGHT_WORDS_BEFORETRANS,
+    };
+
+    test("drops removed paragraphs and nested scopes but keeps same-batch moves", async () => {
+      document.body.innerHTML = `
+        <main id="root">
+          <p id="removed">Library</p>
+          <section><article><p id="nested">Library</p></article></section>
+          <p id="moved">Library</p><p id="reordered">Library</p>
+          <aside></aside>
+        </main>
+      `;
+      createTranslator(rule, { preInit: true });
+      const root = document.getElementById("root");
+      const removed = document.getElementById("removed");
+      const nested = document.getElementById("nested");
+      const moved = document.getElementById("moved");
+      const reordered = document.getElementById("reordered");
+      removed.remove();
+      root.querySelector("section").remove();
+      root.querySelector("aside").append(moved);
+      root.append(reordered);
+      // Check after observer delivery, before an idle scan can rediscover moved nodes.
+      await Promise.resolve();
+      changeFavorite("library", true);
+
+      expect(removed.querySelector(highlight)).toBeNull();
+      expect(nested.querySelector(highlight)).toBeNull();
+      expect(moved.querySelector(highlight)).not.toBeNull();
+      expect(reordered.querySelector(highlight)).not.toBeNull();
+    });
+
+    test("refreshes a reattached paragraph after favorites changed while detached", async () => {
+      document.body.innerHTML = '<main id="root"><p>Native library</p></main>';
+      createTranslator(rule, { preInit: true }, ["native"]);
+      await flushMutations();
+      const paragraph = document.querySelector("p");
+      paragraph.remove();
+      await flushMutations();
+      changeFavorite("native", false);
+      changeFavorite("library", true);
+      expect(paragraph.querySelector(highlight).textContent).toBe("Native");
+
+      document.getElementById("root").append(paragraph);
+      await flushMutations();
+      expect(
+        Array.from(
+          paragraph.querySelectorAll(highlight),
+          (node) => node.textContent
+        )
+      ).toEqual(["library"]);
+      changeFavorite("library", false);
+      expect(paragraph.querySelector(highlight)).toBeNull();
+    });
+
+    test.each([
+      OPT_HIGHLIGHT_WORDS_BEFORETRANS,
+      OPT_HIGHLIGHT_WORDS_AFTERTRANS,
+      OPT_HIGHLIGHT_WORDS_BOTH,
+    ])(
+      "only updates backups of remaining translation-only hosts (%s)",
+      async (mode) => {
+        document.body.innerHTML =
+          '<main id="root"><p>Old library</p><p>Current library</p></main>';
+        const translator = createTranslator(
+          {
+            ...rule,
+            transOpen: "true",
+            transOnly: "true",
+            highlightWords: mode,
+          },
+          { minLength: 0 }
+        );
+        await flushMutations();
+        const [old, current] = document.querySelectorAll("p");
+        const backup = `template.${Translator.KISS_CLASS.backup}`;
+        const oldSource = old.querySelector(backup).content;
+        const currentSource = current.querySelector(backup).content;
+        old.remove();
+        await flushMutations();
+        changeFavorite("library", true);
+        expect(oldSource.querySelector(highlight)).toBeNull();
+        expect(currentSource.querySelector(highlight).textContent).toBe(
+          "library"
+        );
+
+        translator.updateRule({ transOnly: "false" });
+        await flushMutations();
+        expect(current.querySelector(highlight).textContent).toBe("library");
+        translator.stop();
+        changeFavorite("current", true);
+        expect(
+          current.querySelector(`[data-kiss-favorite-word="current"]`)
+        ).toBeNull();
+      }
+    );
+  });
 
   test("updates current-page highlights without retranslating", async () => {
     document.body.innerHTML = `
@@ -6314,6 +6625,26 @@ describe("Translator rule styles", () => {
       document.querySelector(`h3 a .${Translator.KISS_CLASS.warpper}`)
     ).toBeNull();
     expect(requestedTexts).toEqual([]);
+  });
+
+  test("adopts both direct wrappers and restores their sources in order", async () => {
+    document.body.innerHTML = `<main id="root"><p>
+      <b>First source</b><kiss-translator class="kiss-translator-wrapper notranslate">First translation</kiss-translator>
+      <br>
+      <i>Second source</i><kiss-translator class="kiss-translator-wrapper notranslate">Second translation</kiss-translator>
+    </p></main>`;
+    const host = document.querySelector("p");
+    const originals = [...host.children];
+    const translator = createTranslator();
+    await flushAsync();
+    translator.updateRule({ transOnly: "true" });
+    await flushAsync();
+    expect(host.querySelector("b, i")).toBeNull();
+    expect(host.textContent).toMatch(/First translation\s+Second translation/);
+    translator.updateRule({ transOnly: "false" });
+    await flushAsync();
+    expect([...host.children]).toEqual(originals);
+    expect(apiTranslate).not.toHaveBeenCalled();
   });
 
   test("syncs translation-only mode after adopting restored wrappers", async () => {
