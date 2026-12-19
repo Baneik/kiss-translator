@@ -14,9 +14,15 @@ import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import LoadingButton from "@mui/lab/LoadingButton";
-import { FileDownloadIcon } from "../../components/icons";
+import { FileDownloadIcon, ReplayIcon } from "../../components/icons";
+import { DEFAULT_SETTING, MSG_CONTEXT_MENUS } from "../../config";
 import { useAlert } from "../../hooks/Alert";
+import { useConfirm } from "../../hooks/Confirm";
 import { useI18n } from "../../hooks/I18n";
+import { isExt } from "../../libs/client";
+import { logger } from "../../libs/log";
+import { sendBgMsg } from "../../libs/msg";
+import { resetPreferences } from "../../libs/resetPreferences";
 import {
   BACKUP_GROUPS,
   backupGroups,
@@ -341,9 +347,46 @@ function BackupDialog({ backup, name, summary, groups, onClose, onUnlock }) {
 export default function OverviewBackup() {
   const [dialog, setDialog] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const confirm = useConfirm();
   const alert = useAlert();
   const i18n = useI18n();
   const importFailed = () => alert.error(i18n("backup_import_failed"));
+
+  const reset = async () => {
+    const accepted = await confirm({
+      title: i18n("reset_preferences"),
+      message: (
+        <Stack spacing={1.5}>
+          <span>{i18n("reset_preferences_scope")}</span>
+          <span>{i18n("reset_preferences_keep")}</span>
+          <Alert severity="warning">{i18n("reset_preferences_sync")}</Alert>
+        </Stack>
+      ),
+      confirmText: i18n("reset"),
+      focusCancel: true,
+    });
+    if (!accepted) return;
+    setResetting(true);
+    try {
+      const { menuChanged } = await resetPreferences();
+      if (isExt && menuChanged) {
+        // The write is already committed if the background worker is unavailable.
+        try {
+          await sendBgMsg(MSG_CONTEXT_MENUS, DEFAULT_SETTING.contextMenuType);
+        } catch {
+          logger
+            .child("options")
+            .warn("Could not refresh context menus after reset");
+        }
+      }
+      alert.success(i18n("reset_preferences_success"));
+    } catch {
+      alert.error(i18n("reset_preferences_failed"));
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const preview = async (backup, name) => {
     const groups = backup ? backupGroups(backup) : BACKUP_GROUPS;
@@ -375,19 +418,31 @@ export default function OverviewBackup() {
       flexWrap="wrap"
     >
       <UploadButton
-        disabled={loading}
+        disabled={loading || resetting}
         text={i18n("backup_import")}
         handleImport={open}
         onError={importFailed}
       />
       <LoadingButton
         loading={loading}
+        disabled={resetting}
         size="small"
         variant="outlined"
         startIcon={<FileDownloadIcon />}
         onClick={() => open()}
       >
         {i18n("backup_export")}
+      </LoadingButton>
+      <LoadingButton
+        loading={resetting}
+        disabled={loading}
+        size="small"
+        color="warning"
+        variant="outlined"
+        startIcon={<ReplayIcon />}
+        onClick={reset}
+      >
+        {i18n("reset_preferences")}
       </LoadingButton>
       {dialog && (
         <BackupDialog

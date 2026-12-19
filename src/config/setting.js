@@ -39,12 +39,14 @@ export const OPT_SHORTCUT_TRANSONLY = "toggleTransOnly"; // 切换仅显示译�
 export const OPT_SHORTCUT_STYLE = "toggleStyle"; // 切换译文呈现样式
 export const OPT_SHORTCUT_POPUP = "togglePopup"; // 切换打开划词翻译弹窗
 export const OPT_SHORTCUT_SETTING = "openSetting"; // 打开设置页面
-export const DEFAULT_SHORTCUTS = {
-  [OPT_SHORTCUT_TRANSLATE]: ["AltLeft", "KeyQ"], // Alt + Q 翻译整页
-  [OPT_SHORTCUT_STYLE]: ["AltLeft", "KeyC"], // Alt + C 切换样式
-  [OPT_SHORTCUT_POPUP]: ["AltLeft", "KeyK"], // Alt + K 显隐弹窗
-  [OPT_SHORTCUT_SETTING]: ["AltLeft", "KeyO"], // Alt + O 打开设置
-};
+const shortcutSchema = defineSettings({
+  [OPT_SHORTCUT_TRANSLATE]: preference(["AltLeft", "KeyQ"]),
+  [OPT_SHORTCUT_TRANSONLY]: preference(),
+  [OPT_SHORTCUT_STYLE]: preference(["AltLeft", "KeyC"]),
+  [OPT_SHORTCUT_POPUP]: preference(["AltLeft", "KeyK"]),
+  [OPT_SHORTCUT_SETTING]: preference(["AltLeft", "KeyO"]),
+});
+export const DEFAULT_SHORTCUTS = shortcutSchema.defaultValue;
 
 export const TRANS_MIN_LENGTH = 2; // 触发网页翻译的最小文本字符数 (过短字符如单个字母不予处理)
 export const TRANS_MAX_LENGTH = 100000; // 单次翻译的最大字符数
@@ -395,7 +397,7 @@ export const settingSchema = defineSettings({
   subrulesList: preserve(DEFAULT_SUBRULES_LIST), // 订阅的在线翻译规则列表
   transApis: preserve(defaultServices()), // 新装使用的服务实例
   prompts: preserve([]), // 用户自定义提示词；预设提示词由 config/prompt.js 提供，不写入本地配置
-  shortcuts: preference(DEFAULT_SHORTCUTS), // 键盘快捷键配置对象
+  shortcuts: shortcutSchema, // 键盘快捷键配置对象
   inputRule: inputSchema, // 输入框即时翻译相关配置
   tranboxSetting: tranboxSchema, // 划词翻译及字典结果面板配置
   fileTranslateSetting: fileSchema,

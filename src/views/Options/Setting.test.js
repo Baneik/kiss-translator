@@ -2,12 +2,14 @@
 // Direct React DOM fixtures require act and explicit DOM queries.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import Settings, {
+import SettingsPage, {
   AutoTranslateClipboardSetting,
   ExtCommands,
 } from "./Setting";
 import UploadButton from "./UploadButton";
+import { ConfirmProvider } from "../../hooks/Confirm";
 import {
+  CURRENT_SETTINGS_VERSION,
   OPT_TRANS_GEMINI,
   STOKEY_FAB,
   STOKEY_SETTING,
@@ -96,6 +98,14 @@ const alert = {
   warning: jest.fn(),
 };
 const originalUserAgent = navigator.userAgent;
+
+function Settings() {
+  return (
+    <ConfirmProvider>
+      <SettingsPage />
+    </ConfirmProvider>
+  );
+}
 
 function setUserAgent(userAgent) {
   Object.defineProperty(navigator, "userAgent", {
@@ -268,6 +278,49 @@ describe("Settings backup dialogs", () => {
     act(async () =>
       UploadButton.mock.calls.at(-1)[0].handleImport(text, "backup.json")
     );
+
+  test("explains the reset, cancels without writing and applies only on confirmation", async () => {
+    const saved = {
+      version: CURRENT_SETTINGS_VERSION,
+      uiLang: "zh",
+      darkMode: "dark",
+    };
+    await storage.setObj(STOKEY_SETTING, saved);
+    const { container, root } = await renderSettings();
+    try {
+      await act(async () => action("reset_preferences", container).click());
+      expect(modal().textContent).toContain("reset_preferences_scope");
+      expect(modal().textContent).toContain("reset_preferences_keep");
+      expect(modal().textContent).toContain("reset_preferences_sync");
+      expect(document.activeElement).toBe(action("cancel_action"));
+      await act(async () => action("cancel_action").click());
+      expect(await storage.getObj(STOKEY_SETTING)).toEqual(saved);
+      await act(async () => action("reset_preferences", container).click());
+      await act(async () => action("reset").click());
+      expect(await storage.getObj(STOKEY_SETTING)).toEqual({
+        ...saved,
+        darkMode: "auto",
+      });
+      expect(alert.success).toHaveBeenCalledWith("reset_preferences_success");
+    } finally {
+      act(() => root.unmount());
+    }
+  });
+
+  test("reports a rejected reset without claiming success", async () => {
+    const saved = { version: CURRENT_SETTINGS_VERSION + 1, darkMode: "dark" };
+    await storage.setObj(STOKEY_SETTING, saved);
+    const { container, root } = await renderSettings();
+    try {
+      await act(async () => action("reset_preferences", container).click());
+      await act(async () => action("reset").click());
+      expect(alert.error).toHaveBeenCalledWith("reset_preferences_failed");
+      expect(alert.success).not.toHaveBeenCalled();
+      expect(await storage.getObj(STOKEY_SETTING)).toEqual(saved);
+    } finally {
+      act(() => root.unmount());
+    }
+  });
 
   test("previews a versionless file and migrates the legacy API only after confirmation", async () => {
     const imported = {

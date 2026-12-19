@@ -10,7 +10,8 @@ export const FAB_CLICK_ACTION_POPUP = 2;
 
 export const fabSchema = defineSettings({
   hideExceptionList: preserve(""),
-  isHide: preference(false),
+  // Site exceptions invert this flag, so both values belong to the same rule.
+  isHide: preserve(false),
   fabClickAction: preference(FAB_CLICK_ACTION_MENU),
   halfHide: preference(true),
   opacity: preference(1),

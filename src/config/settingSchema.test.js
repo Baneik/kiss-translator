@@ -44,7 +44,11 @@ test("resets only declared preferences, including deeply nested fields", () => {
   const saved = {
     uiLang: "ja",
     darkMode: "dark",
-    shortcuts: { toggleTransOnly: ["KeyB"] },
+    shortcuts: {
+      toggleTranslate: ["KeyA"],
+      toggleTransOnly: ["KeyB"],
+      future: ["KeyF"],
+    },
     touchModes: [],
     httpTimeout: 360,
     autoTranslateClipboard: true,
@@ -81,7 +85,7 @@ test("resets only declared preferences, including deeply nested fields", () => {
   expect(result).toEqual({
     ...original,
     darkMode: DEFAULT_SETTING.darkMode,
-    shortcuts: DEFAULT_SETTING.shortcuts,
+    shortcuts: { toggleTranslate: ["AltLeft", "KeyQ"], future: ["KeyF"] },
     touchModes: DEFAULT_SETTING.touchModes,
     httpTimeout: DEFAULT_SETTING.httpTimeout,
     autoTranslateClipboard: false,
