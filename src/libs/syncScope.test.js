@@ -53,6 +53,17 @@ const table = {
 };
 const sentKeys = () => apiSyncData.mock.calls.map(([, , data]) => data.key);
 
+// A pending local revision is sent only after a zero-revision verification read.
+function expectVerifiedUploads(keys) {
+  expect(sentKeys()).toEqual(keys.flatMap((key) => [key, key]));
+  keys.forEach((key, index) => {
+    expect(apiSyncData.mock.calls[index * 2][2].updateAt).toBe(0);
+    expect(apiSyncData.mock.calls[index * 2 + 1][2].updateAt).toBeGreaterThan(
+      0
+    );
+  });
+}
+
 beforeEach(async () => {
   localStorage.clear();
   await storage.setObj(STOKEY_SYNC, {
@@ -152,11 +163,11 @@ test("restore queues changed selected datasets and rechecks the scope before upl
   await putSync({ syncDataTypes: ["rules", "terminology"] });
   expect(sentKeys()).toEqual([]);
   await flushRestores();
-  expect(sentKeys()).toEqual([KV_RULES_KEY, TERMINOLOGY_SYNC_KEY]);
-  expect(apiSyncData.mock.calls[1][2].value).toContain("a,edited");
+  expectVerifiedUploads([KV_RULES_KEY, TERMINOLOGY_SYNC_KEY]);
+  expect(apiSyncData.mock.calls[3][2].value).toContain("a,edited");
   await restoreOverviewBackup(backup, types);
   await flushRestores();
-  expect(sentKeys()).toEqual([KV_RULES_KEY, TERMINOLOGY_SYNC_KEY]);
+  expectVerifiedUploads([KV_RULES_KEY, TERMINOLOGY_SYNC_KEY]);
 });
 
 test("restores while disabled, excluded or only changing local preferences never queue uploads", async () => {
@@ -205,8 +216,8 @@ test("manual sync consumes the scheduled vocabulary restore", async () => {
   await restoreOverviewBackup(backup, ["words"]);
   await syncSelectedData();
   await flushRestores();
-  expect(sentKeys()).toEqual([KV_WORDS_KEY]);
-  expect(apiSyncData.mock.calls[0][2].value).toContain("saved");
+  expectVerifiedUploads([KV_WORDS_KEY]);
+  expect(apiSyncData.mock.calls[1][2].value).toContain("saved");
 });
 
 test("manual sync reports an interrupted download after another tab deselects the category", async () => {
