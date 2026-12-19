@@ -1,3 +1,7 @@
+import {
+  DEFAULT_LONG_SENTENCE_THRESHOLD,
+  DEFAULT_SUBTITLE_CHUNK_LENGTH,
+} from "../../config/subtitle";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -262,7 +266,7 @@ export default function SubtitleSegmentationPlayground({
   const estimatedChunkCount = segApi
     ? splitEventsIntoChunks(
         prepared?.flatEvents || [],
-        subtitleSetting?.chunkLength || 1000
+        subtitleSetting?.chunkLength || DEFAULT_SUBTITLE_CHUNK_LENGTH
       ).length
     : 0;
   // AI 可以结合完整文本自动识别语言；内置规则和统计模式必须使用明确语言。
@@ -425,7 +429,7 @@ export default function SubtitleSegmentationPlayground({
       if (segApi) {
         const chunks = splitEventsIntoChunks(
           prepared.flatEvents,
-          subtitleSetting?.chunkLength || 1000
+          subtitleSetting?.chunkLength || DEFAULT_SUBTITLE_CHUNK_LENGTH
         );
         setProgress({ completed: 0, total: chunks.length });
         let requestCount = 0;
@@ -476,7 +480,8 @@ export default function SubtitleSegmentationPlayground({
             formatSubtitles: (events, lang) =>
               formatSubtitles(events, lang, {
                 longSentenceThreshold:
-                  subtitleSetting?.longSentenceThreshold ?? 120,
+                  subtitleSetting?.longSentenceThreshold ??
+                  DEFAULT_LONG_SENTENCE_THRESHOLD,
               }),
             clearSegmentTranslation: false,
             signal: controller.signal,
@@ -506,7 +511,9 @@ export default function SubtitleSegmentationPlayground({
           flatEvents: prepared.flatEvents,
           fromLang,
           mode,
-          longSentenceThreshold: subtitleSetting?.longSentenceThreshold ?? 120,
+          longSentenceThreshold:
+            subtitleSetting?.longSentenceThreshold ??
+            DEFAULT_LONG_SENTENCE_THRESHOLD,
         });
       }
 
@@ -599,7 +606,7 @@ export default function SubtitleSegmentationPlayground({
         ],
         [
           i18n("subtitle_playground_chunk_length", "Chunk 长度"),
-          subtitleSetting?.chunkLength || 1000,
+          subtitleSetting?.chunkLength || DEFAULT_SUBTITLE_CHUNK_LENGTH,
         ],
         [
           i18n("subtitle_playground_estimated_chunks", "预计 Chunk"),
@@ -662,7 +669,8 @@ export default function SubtitleSegmentationPlayground({
           ],
           [
             i18n("subtitle_playground_long_sentence_threshold", "长句阈值"),
-            subtitleSetting?.longSentenceThreshold ?? 120,
+            subtitleSetting?.longSentenceThreshold ??
+              DEFAULT_LONG_SENTENCE_THRESHOLD,
           ],
           [i18n("subtitle_playground_source_language", "源语言"), fromLang],
         ];

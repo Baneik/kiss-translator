@@ -24,22 +24,18 @@ import Typography from "@mui/material/Typography";
 
 import {
   UI_LANGS,
-  TRANS_NEWLINE_LENGTH,
+  DEFAULT_SETTING,
   OPT_LANGDETECTOR_ALL,
   OPT_SHORTCUT_TRANSLATE,
   OPT_SHORTCUT_TRANSONLY,
   OPT_SHORTCUT_STYLE,
   OPT_SHORTCUT_POPUP,
   OPT_SHORTCUT_SETTING,
-  DEFAULT_BLACKLIST,
-  DEFAULT_CSPLIST,
-  DEFAULT_ORILIST,
   OPT_POPUP_DEFAULT_VIEW_PAGE,
   OPT_POPUP_DEFAULT_VIEW_TEXT,
-  OPT_POPUP_DEFAULT_VIEW_ALL,
+  normalizePopupDefaultView,
   MSG_CONTEXT_MENUS,
   MSG_UPDATE_CSP,
-  DEFAULT_HTTP_TIMEOUT,
   OPT_LANGS_TO_REVERSED as OPT_LANGS_TO,
 } from "../../config";
 import { useShortcut } from "../../hooks/Shortcut";
@@ -49,6 +45,7 @@ import {
   FAB_CLICK_ACTION_MENU,
   FAB_CLICK_ACTION_TRANSLATE,
   FAB_CLICK_ACTION_POPUP,
+  DEFAULT_FAB,
   normalizeFabAppearance,
 } from "../../config/fab";
 import { sendBgMsg } from "../../libs/msg";
@@ -267,35 +264,29 @@ export default function Settings() {
     minLength,
     maxLength,
     clearCache,
-    newlineLength = TRANS_NEWLINE_LENGTH,
-    httpTimeout = DEFAULT_HTTP_TIMEOUT,
-    contextMenuType = 1,
-    touchModes = [2],
-    blacklist = DEFAULT_BLACKLIST.join(",\n"),
-    csplist = DEFAULT_CSPLIST.join(",\n"),
-    orilist = DEFAULT_ORILIST.join(",\n"),
-    transInterval = 100,
-    langDetector = "-",
-    logLevel = 1,
-    preInit = true,
-    skipLangs = [],
-    translateVariants = true,
-    parseLatex = false,
-    autoTranslateClipboard = false,
-    checkUpdate = true,
-    popupDefaultView = OPT_POPUP_DEFAULT_VIEW_PAGE,
-  } = setting;
-  const normalizedPopupDefaultView = OPT_POPUP_DEFAULT_VIEW_ALL.includes(
-    popupDefaultView
-  )
-    ? popupDefaultView
-    : OPT_POPUP_DEFAULT_VIEW_PAGE;
+    newlineLength,
+    httpTimeout,
+    contextMenuType,
+    touchModes,
+    blacklist,
+    csplist,
+    orilist,
+    transInterval,
+    langDetector,
+    logLevel,
+    preInit,
+    skipLangs,
+    translateVariants,
+    parseLatex,
+    autoTranslateClipboard,
+    checkUpdate,
+    popupDefaultView,
+  } = { ...DEFAULT_SETTING, ...setting };
   // 解构 FAB 悬浮球的显隐状态及点击后的默认交互行为
-  const {
-    isHide = false,
-    fabClickAction = FAB_CLICK_ACTION_MENU,
-    hideExceptionList = "",
-  } = fab || {};
+  const { isHide, fabClickAction, hideExceptionList } = {
+    ...DEFAULT_FAB,
+    ...fab,
+  };
   const { halfHide } = normalizeFabAppearance(fab);
 
   return (
@@ -336,7 +327,7 @@ export default function Settings() {
                   fullWidth
                   size="small"
                   name="popupDefaultView"
-                  value={normalizedPopupDefaultView}
+                  value={normalizePopupDefaultView(popupDefaultView)}
                   label={i18n("popup_default_view")}
                   onChange={handleChange}
                 >

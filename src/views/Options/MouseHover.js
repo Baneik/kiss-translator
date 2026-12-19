@@ -10,8 +10,6 @@ import { useMouseHoverSetting } from "../../hooks/MouseHover";
 import { useApiList } from "../../hooks/Api";
 import { useCallback } from "react";
 import {
-  DEFAULT_MOUSEHOVER_KEY,
-  DEFAULT_MOUSE_HOVER_BUBBLE_STYLE,
   DEFAULT_MOUSE_HOVER_HOLD_DELAY,
   DEFAULT_MOUSE_HOVER_SETTING,
   GLOBAL_KEY,
@@ -159,22 +157,24 @@ export default function MouseHoverSetting() {
 
   // Normalize the current mouse hover settings.
   const {
-    useMouseHover = true,
-    mouseHoverKey = DEFAULT_MOUSEHOVER_KEY,
-    mouseHoverKey2 = [],
-    mouseHoverKeyHold = false,
-    mouseHoverKey2Hold = false,
-    mouseHoverHoldButton = OPT_MOUSE_HOVER_HOLD_BUTTON_LEFT,
-    mouseHoverHoldDelay = DEFAULT_MOUSE_HOVER_HOLD_DELAY,
-    mouseHoverSuppressContextMenu = DEFAULT_MOUSE_HOVER_SETTING.mouseHoverSuppressContextMenu,
-    mouseHoverHoldRevertOnGesture = DEFAULT_MOUSE_HOVER_SETTING.mouseHoverHoldRevertOnGesture,
-    mouseHoverTransMode = OPT_MOUSE_HOVER_TRANS_AREA,
-    mouseHoverTransDisplay = OPT_MOUSE_HOVER_TRANS_DISPLAY_BLOCK,
-    mouseHoverPreventClick = false,
-    blacklist = "",
-    displayMode = OPT_MOUSE_HOVER_DISPLAY_BILINGUAL,
-    bubbleStyle = DEFAULT_MOUSE_HOVER_BUBBLE_STYLE,
-  } = mouseHoverSetting;
+    touchMode = DEFAULT_MOUSE_HOVER_SETTING.touchMode,
+    touchDirection = DEFAULT_MOUSE_HOVER_SETTING.touchDirection,
+    useMouseHover,
+    mouseHoverKey,
+    mouseHoverKey2,
+    mouseHoverKeyHold,
+    mouseHoverKey2Hold,
+    mouseHoverHoldButton,
+    mouseHoverHoldDelay,
+    mouseHoverSuppressContextMenu,
+    mouseHoverHoldRevertOnGesture,
+    mouseHoverTransMode,
+    mouseHoverTransDisplay,
+    mouseHoverPreventClick,
+    blacklist,
+    displayMode,
+    bubbleStyle,
+  } = { ...DEFAULT_MOUSE_HOVER_SETTING, ...mouseHoverSetting };
 
   const isRightButtonHold =
     mouseHoverHoldButton === OPT_MOUSE_HOVER_HOLD_BUTTON_RIGHT;
@@ -188,7 +188,7 @@ export default function MouseHoverSetting() {
             description={i18n("touch_help")}
           >
             <SettingsSegmented
-              value={mouseHoverSetting.touchMode || "off"}
+              value={touchMode}
               label={i18n("touch_mode")}
               onChange={(touchMode) => updateMouseHoverSetting({ touchMode })}
               items={[
@@ -200,7 +200,7 @@ export default function MouseHoverSetting() {
           </SettingsRow>
           <SettingsRow label={i18n("touch_direction")}>
             <SettingsSegmented
-              value={mouseHoverSetting.touchDirection || "right"}
+              value={touchDirection}
               label={i18n("touch_direction")}
               onChange={(touchDirection) =>
                 updateMouseHoverSetting({ touchDirection })
@@ -209,12 +209,12 @@ export default function MouseHoverSetting() {
                 {
                   value: "right",
                   label: i18n("touch_right"),
-                  disabled: mouseHoverSetting.touchMode !== "swipe",
+                  disabled: touchMode !== "swipe",
                 },
                 {
                   value: "left",
                   label: i18n("touch_left"),
-                  disabled: mouseHoverSetting.touchMode !== "swipe",
+                  disabled: touchMode !== "swipe",
                 },
               ]}
             />

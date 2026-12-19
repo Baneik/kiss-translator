@@ -26,17 +26,13 @@ import {
   SETTINGS_VERSION_V2,
   SETTINGS_VERSION_V4,
   CURRENT_SETTINGS_VERSION,
-  DEFAULT_TRANBOX_SETTING,
-  DEFAULT_IMAGE_TRANSLATE_SETTING,
-  DEFAULT_MOUSE_HOVER_SETTING,
+  settingSchema,
   OPT_STYLE_ALL,
   normalizeApiThinkingSettings,
   KV_SETTING_KEY,
   KV_RULES_KEY,
   KV_WORDS_KEY,
 } from "../config";
-import { resolveIconStyle } from "../styles/iconStyleStore";
-import { resolveIconColorHex } from "../styles/m3";
 import { isExt, isGm } from "./client";
 import { browser } from "./browser";
 import { logger } from "./log";
@@ -549,30 +545,8 @@ export const getSettingOld = () => getObj(STOKEY_SETTING_OLD);
 const writeSettingBackupBeforeV2 = (setting) =>
   setObj(STOKEY_SETTING_BACKUP_V1_BEFORE_V2, setting);
 const mergeSettingWithDefault = (setting) => {
-  const mergedSetting = {
-    ...DEFAULT_SETTING,
-    ...(setting || {}),
-    tranboxSetting: {
-      ...DEFAULT_TRANBOX_SETTING,
-      ...(setting?.tranboxSetting || {}),
-    },
-    imageTranslateSetting: {
-      ...DEFAULT_IMAGE_TRANSLATE_SETTING,
-      ...(setting?.imageTranslateSetting || {}),
-    },
-    // 悬停/按住翻译的子设置同样补齐默认值：旧版本升级上来的设置缺少
-    // 新增键（如按住触发按键、屏蔽右键菜单）时，运行时与设置界面必须
-    // 得到同一个默认值，否则会出现开关显示与实际行为不一致。
-    mouseHoverSetting: {
-      ...DEFAULT_MOUSE_HOVER_SETTING,
-      ...(setting?.mouseHoverSetting || {}),
-    },
-    version: setting?.version ?? DEFAULT_SETTING.version,
-  };
-
-  const styleCycle = Array.isArray(mergedSetting.styleCycle)
-    ? mergedSetting.styleCycle
-    : DEFAULT_SETTING.styleCycle;
+  const mergedSetting = settingSchema.normalize(setting);
+  const { styleCycle } = mergedSetting;
   const availableStyles = new Set([
     ...OPT_STYLE_ALL,
     ...(Array.isArray(mergedSetting.customStyles)
@@ -745,27 +719,10 @@ export const runDataMigration = async () => {
 };
 
 export const normalizeStoredSetting = (rawSetting) => {
-  if (!rawSetting) {
-    // 新安装同样通过统一入口得到最终思考设置，避免默认配置绕过归一化。
-    return mergeSettingWithDefault(DEFAULT_SETTING);
-  }
-
-  let setting =
-    getSettingVersion(rawSetting) < CURRENT_SETTINGS_VERSION
+  const setting =
+    rawSetting && getSettingVersion(rawSetting) < CURRENT_SETTINGS_VERSION
       ? migrateSettingToV5(rawSetting)
       : rawSetting;
-
-  if (typeof setting.darkMode === "boolean") {
-    setting = { ...setting, darkMode: setting.darkMode ? "dark" : "light" };
-  }
-
-  // 图标外观键归一：非法/缺省值回落默认（与 darkMode 布尔兼容同落点）。
-  setting = {
-    ...setting,
-    iconStyle: resolveIconStyle(setting.iconStyle),
-    iconColor: resolveIconColorHex(setting.iconColor),
-  };
-
   return mergeSettingWithDefault(setting);
 };
 export const getSettingWithDefault = async () =>

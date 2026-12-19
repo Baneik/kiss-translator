@@ -1,3 +1,4 @@
+import { DEFAULT_LONG_SENTENCE_THRESHOLD } from "../config/subtitle";
 import { resolveTerminology } from "../libs/terminologyStorage";
 import { sendBgMsg } from "../libs/msg";
 import { isExt } from "../libs/client";
@@ -72,7 +73,7 @@ export async function captionSegmentationSignature(setting) {
       )
     ).signature,
     mode: setting.useAlgorithmBreaker || "rule",
-    threshold: setting.longSentenceThreshold ?? 120,
+    threshold: setting.longSentenceThreshold ?? DEFAULT_LONG_SENTENCE_THRESHOLD,
     ...(ai &&
       contextService && {
         contextService: serviceSignature(contextService, setting),

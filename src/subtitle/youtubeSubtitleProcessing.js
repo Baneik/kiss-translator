@@ -1,4 +1,8 @@
 import {
+  DEFAULT_LONG_SENTENCE_THRESHOLD,
+  DEFAULT_SUBTITLE_CHUNK_LENGTH,
+} from "../config/subtitle";
+import {
   OPT_LANGS_TO_CODE,
   OPT_TRANS_MICROSOFT,
   OPT_LANGS_SPEC_DEFAULT,
@@ -535,13 +539,13 @@ export function processSubtitles({
  * @param {Array<object>} flatEvents 展平后的字幕事件流。
  * @param {string} lang 字幕源语言代码。
  * @param {object} [options={}] 格式化配置。
- * @param {number} [options.longSentenceThreshold=120] 超长句二次切分阈值。
+ * @param {number} [options.longSentenceThreshold] 超长句二次切分阈值。
  * @returns {Array<object>} 格式化后的字幕条目。
  */
 export function formatSubtitles(
   flatEvents,
   lang,
-  { longSentenceThreshold = 120 } = {}
+  { longSentenceThreshold = DEFAULT_LONG_SENTENCE_THRESHOLD } = {}
 ) {
   if (!flatEvents?.length) return [];
 
@@ -711,7 +715,7 @@ export function runBuiltinSegmentation({
   flatEvents = [],
   fromLang = "auto",
   mode = "rule",
-  longSentenceThreshold = 120,
+  longSentenceThreshold = DEFAULT_LONG_SENTENCE_THRESHOLD,
   isAsr = false,
 } = {}) {
   const toCues = (items) =>
@@ -749,10 +753,13 @@ export function runBuiltinSegmentation({
  * 将展平字幕流按文本长度切分为适合 AI 分批处理的块。
  *
  * @param {Array<object>} flatEvents 展平后的字幕事件流。
- * @param {number} [chunkLength=1000] 目标分块字符数。
+ * @param {number} [chunkLength] 目标分块字符数。
  * @returns {Array<Array<object>>} 字幕事件分块。
  */
-export function splitEventsIntoChunks(flatEvents, chunkLength = 1000) {
+export function splitEventsIntoChunks(
+  flatEvents,
+  chunkLength = DEFAULT_SUBTITLE_CHUNK_LENGTH
+) {
   if (!flatEvents || flatEvents.length === 0) {
     return [];
   }
@@ -760,7 +767,10 @@ export function splitEventsIntoChunks(flatEvents, chunkLength = 1000) {
   const eventChunks = [];
   let currentChunk = [];
   let currentChunkTextLength = 0;
-  const maxChunkLength = Math.max(1, Number(chunkLength) || 1000);
+  const maxChunkLength = Math.max(
+    1,
+    Number(chunkLength) || DEFAULT_SUBTITLE_CHUNK_LENGTH
+  );
   const preferredBoundaryLength = Math.floor(maxChunkLength * 0.8);
   const PAUSE_THRESHOLD_MS = 1000;
 
